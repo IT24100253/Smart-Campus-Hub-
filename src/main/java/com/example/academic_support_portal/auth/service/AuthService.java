@@ -34,7 +34,6 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 @RequiredArgsConstructor
 public class AuthService {
 
-  private static final Pattern STUDENT_EMAIL_REGEX = Pattern.compile("^[A-Za-z0-9._%+-]+@(university|univercity)\\.com$");
   private static final Pattern VALID_EMAIL_REGEX = Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
 
   private final UserRepository userRepository;
@@ -74,7 +73,7 @@ public class AuthService {
     log.info("Login attempt for user: {}", request.getEmail());
 
     if (!VALID_EMAIL_REGEX.matcher(request.getEmail()).matches()) {
-      throw new ResponseStatusException(BAD_REQUEST, "Please enter a valid tutor email address.");
+      throw new ResponseStatusException(BAD_REQUEST, "Invalid email address");
     }
 
     userRepository.findByEmail(request.getEmail()).ifPresent(user -> {
@@ -175,14 +174,8 @@ public class AuthService {
   }
 
   private void validateEmailByRole(String email, Role role) {
-    if (role == Role.STUDENT && !STUDENT_EMAIL_REGEX.matcher(email).matches()) {
-      throw new ResponseStatusException(BAD_REQUEST, "Students must use a @university.com or @univercity.com email address.");
-    }
-    if (role == Role.TUTOR && !VALID_EMAIL_REGEX.matcher(email).matches()) {
-      throw new ResponseStatusException(BAD_REQUEST, "Please enter a valid tutor email address.");
-    }
-    if ((role == Role.ADMIN || role == null) && !VALID_EMAIL_REGEX.matcher(email).matches()) {
-      throw new ResponseStatusException(BAD_REQUEST, "Invalid email format");
+    if (!VALID_EMAIL_REGEX.matcher(email).matches()) {
+      throw new ResponseStatusException(BAD_REQUEST, "Invalid email address");
     }
   }
 

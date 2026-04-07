@@ -2,8 +2,8 @@ package com.example.academic_support_portal.notification;
 
 import com.example.academic_support_portal.tutor.model.TutoringSession;
 import com.example.academic_support_portal.tutor_request.model.TutorRequest;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -11,14 +11,24 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class EmailService {
 
-  private final JavaMailSender mailSender;
+  private final JavaMailSender studentMailSender;
+  private final JavaMailSender tutorMailSender;
 
-  @Value("${app.mail.from:no-reply@academic-support-portal.local}")
-  private String fromAddress;
+  public EmailService(
+      @Qualifier("studentMailSender") JavaMailSender studentMailSender,
+      @Qualifier("tutorMailSender") JavaMailSender tutorMailSender) {
+    this.studentMailSender = studentMailSender;
+    this.tutorMailSender = tutorMailSender;
+  }
+
+  @Value("${spring.mail.student.from:${spring.mail.student.username}}")
+  private String studentFromAddress;
+
+  @Value("${spring.mail.tutor.from:${spring.mail.tutor.username}}")
+  private String tutorFromAddress;
 
   @Value("${app.frontend.url:http://localhost:5173}")
   private String frontendUrl;
@@ -34,7 +44,7 @@ public class EmailService {
     log.info("Preparing tutor request email. tutorEmail={} requestId={}", request.getTutorEmail(), request.getId());
     String subject = "New Tutor Request - Academic Support Portal";
     String body = buildTutorRequestTemplate(request);
-    sendPlainText(request.getTutorEmail(), subject, body);
+    sendTutorMail(request.getTutorEmail(), subject, body);
     log.info("Tutor request email dispatched to mail sender. tutorEmail={} requestId={}", request.getTutorEmail(), request.getId());
   }
 
@@ -45,7 +55,7 @@ public class EmailService {
     }
     String subject = "Your Tutoring Session is Confirmed";
     String body = buildSessionConfirmationTemplate(request);
-    sendPlainText(request.getStudentEmail(), subject, body);
+    sendStudentMail(request.getStudentEmail(), subject, body);
   }
 
   public void notifyTutorOfNewRequest(TutoringSession session) {
@@ -77,7 +87,7 @@ public class EmailService {
         + frontendUrl + "/support/requests\n\n"
         + "Regards,\n"
         + "Academic Support Portal";
-    sendPlainText(tutorEmail, subject, body);
+    sendTutorMail(tutorEmail, subject, body);
     log.info("Tutor request notification sent. sessionId={} tutorEmail={}", session.getId(), tutorEmail);
   }
 
@@ -111,7 +121,7 @@ public class EmailService {
         + frontendUrl + "/support/requests\n\n"
         + "Regards,\n"
         + "Academic Support Portal";
-    sendPlainText(studentEmail, subject, body);
+    sendStudentMail(studentEmail, subject, body);
     log.info("Student acceptance notification sent. sessionId={} studentEmail={}", session.getId(), studentEmail);
   }
 
@@ -144,7 +154,7 @@ public class EmailService {
         + frontendUrl + "/support/requests\n\n"
         + "Regards,\n"
         + "Academic Support Portal";
-    sendPlainText(studentEmail, subject, body);
+    sendStudentMail(studentEmail, subject, body);
     log.info("Student rejection notification sent. sessionId={} studentEmail={}", session.getId(), studentEmail);
   }
 
@@ -174,7 +184,7 @@ public class EmailService {
         + frontendUrl + "/support/requests\n\n"
         + "Regards,\n"
         + "Academic Support Portal";
-    sendPlainText(tutorEmail, subject, body);
+    sendTutorMail(tutorEmail, subject, body);
   }
 
   public void sendSessionConfirmationForBooking(
@@ -207,17 +217,40 @@ public class EmailService {
         + frontendUrl + "/support/requests\n\n"
         + "Regards,\n"
         + "Academic Support Portal";
-    sendPlainText(studentEmail, subject, body);
+    sendStudentMail(studentEmail, subject, body);
   }
 
-  private void sendPlainText(String to, String subject, String body) {
+  public void sendStudentMail(String to, String subject, String text) {
+    sendPlainText(studentMailSender, studentFromAddress, to, subject, text, "student");
+  }
+
+  public void sendTutorMail(String to, String subject, String text) {
+    sendPlainText(tutorMailSender, tutorFromAddress, to, subject, text, "tutor");
+  }
+
+  private void sendPlainText(
+      JavaMailSender sender,
+      String fromAddress,
+      String to,
+      String subject,
+      String body,
+      String accountType) {
+    if (!StringUtils.hasText(to)) {
+      log.warn("Skipping {} email. Recipient is blank. subject='{}'", accountType, subject);
+      return;
+    }
+    if (sender == null) {
+      log.warn("{} JavaMailSender is not configured. Cannot send email to {} with subject '{}'", accountType, to, subject);
+      return;
+    }
+
     SimpleMailMessage message = new SimpleMailMessage();
     message.setFrom(fromAddress);
     message.setTo(to);
     message.setSubject(subject);
     message.setText(body);
-    mailSender.send(message);
-    log.info("Email sent to {} with subject '{}'", to, subject);
+    sender.send(message);
+    log.info("{} email sent to {} with subject '{}'", accountType, to, subject);
   }
 
   private String buildTutorRequestTemplate(TutorRequest request) {
